@@ -1,0 +1,13 @@
+# Archon configuration for datapal
+# Repo-level overrides — inherits from ~/.archon/config.yaml
+
+assistant: pi
+
+# Worktree settings
+worktree:
+  baseBranch: airtable-genui
+
+# Control bundled defaults
+defaults:
+  loadDefaultCommands: true
+  loadDefaultWorkflows: true
