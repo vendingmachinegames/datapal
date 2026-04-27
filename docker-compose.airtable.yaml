@@ -1,16 +1,26 @@
-# Airtable MCP sidecar.
+# Airtable bridge for Open WebUI.
 #
-# Standalone usage (existing Open WebUI on the host):
-#   docker compose -f docker-compose.airtable.yaml up -d
+# This runs domdomegg/airtable-mcp-server in stdio mode behind mcpo
+# (open-webui/mcpo) — the canonical "MCP -> OpenAPI" proxy. Open WebUI
+# talks to mcpo over HTTP using the OpenAPI connection type, NOT MCP.
+#
+# Standalone (existing Open WebUI on the host):
+#   docker compose -f docker-compose.airtable.yaml up -d --build
 #   In Open WebUI: Admin Settings -> External Tools -> Add Server ->
-#     MCP (Streamable HTTP), URL = http://host.docker.internal:3001/mcp
+#     OpenAPI, URL = http://host.docker.internal:3001,
+#     Bearer = ${MCPO_API_KEY} from your .env
 #
 # Combined with this fork's full stack:
-#   docker compose -f docker-compose.yaml -f docker-compose.airtable.yaml up -d
-#   In Open WebUI: same as above except URL = http://airtable-mcp:3000/mcp
+#   docker compose -f docker-compose.yaml -f docker-compose.airtable.yaml up -d --build
+#   In Open WebUI: same except URL = http://airtable-mcp:8000.
 #
-# The host-side port is bound to 127.0.0.1 only — the MCP server has no
-# built-in auth, so we keep it off the public network.
+# Required .env vars:
+#   AIRTABLE_API_KEY=pat...   (Airtable Personal Access Token)
+#   MCPO_API_KEY=...          (any random secret — mcpo's bearer token)
+#
+# The host port is bound to 127.0.0.1 only — mcpo's bearer is the only auth
+# layer in front of full Airtable PAT access, so we keep it off the public
+# network as a second line of defence.
 services:
   airtable-mcp:
     build:
@@ -18,6 +28,7 @@ services:
     container_name: airtable-mcp
     environment:
       - AIRTABLE_API_KEY=${AIRTABLE_API_KEY}
+      - MCPO_API_KEY=${MCPO_API_KEY}
     ports:
-      - "127.0.0.1:3001:3000"
+      - "127.0.0.1:3001:8000"
     restart: unless-stopped

@@ -6,7 +6,9 @@ confirmation** for every write. It uses three pieces:
 
 1. The **`airtable-mcp` sidecar** — runs
    [`airtable-mcp-server`](https://github.com/domdomegg/airtable-mcp-server) in
-   HTTP transport mode on the internal Docker network.
+   stdio mode behind [`mcpo`](https://github.com/open-webui/mcpo) (Open
+   WebUI's official MCP-to-OpenAPI proxy). Open WebUI talks to it as an
+   OpenAPI server, with bearer auth.
 2. The **upstream artifact iframe renderer** (`Artifacts.svelte`) — already
    sandboxes any HTML/SVG block the model emits.
 3. The **upstream `postMessage` HITL dialog** ([PR #22908]) — pops a
@@ -33,15 +35,19 @@ No backend Python tools, no custom Svelte gates — the LLM is the orchestrator.
    "Add all resources" unless you trust this assistant globally.**
 4. Copy the `pat...` token.
 
-## 2. Provide the token
+## 2. Set the env vars
 
-Add the token to your project `.env` (create the file if it doesn't exist):
+Add two lines to your project `.env` (create the file if it doesn't exist):
 
 ```
 AIRTABLE_API_KEY=pat123.abc123replace_with_your_personal_access_token
+MCPO_API_KEY=pick_any_long_random_string_use_openssl_rand_hex_32
 ```
 
-(`.env` is gitignored — do not commit it.)
+`AIRTABLE_API_KEY` is your Airtable PAT. `MCPO_API_KEY` is the bearer token
+that mcpo will demand from any client (i.e. Open WebUI) — keep it secret;
+generate with `openssl rand -hex 32`. Both lines: `.env` is gitignored, do
+not commit.
 
 ## 3. Bring up the sidecar
 
@@ -54,7 +60,7 @@ docker compose -f docker-compose.airtable.yaml up -d --build
 ```
 
 The container publishes on `127.0.0.1:3001` (host-only). From your existing
-Open WebUI container, reach it at `http://host.docker.internal:3001/mcp`
+Open WebUI container, reach it at `http://host.docker.internal:3001`
 (Open WebUI's stock compose already maps `host.docker.internal` to the
 host gateway).
 
@@ -64,21 +70,22 @@ host gateway).
 docker compose -f docker-compose.yaml -f docker-compose.airtable.yaml up -d --build
 ```
 
-Open WebUI lands on `http://localhost:3000`, MCP on
-`http://airtable-mcp:3000/mcp` (internal compose-network DNS).
+Open WebUI lands on `http://localhost:3000`, mcpo on
+`http://airtable-mcp:8000` (internal compose-network DNS).
 
-Either way: the MCP server has no built-in auth, so we keep it on
+Either way: mcpo's bearer token is the only thing standing between a
+random local process and your Airtable PAT, so we keep the host port on
 `127.0.0.1` (pattern A) or off the host entirely (pattern B).
 
-## 4. Wire the MCP server in Open WebUI
+## 4. Wire the OpenAPI server in Open WebUI
 
 1. Open Open WebUI and log in as an admin.
 2. Go to **Admin Settings → External Tools → Add Server**.
-3. Choose **MCP (Streamable HTTP)**.
+3. Choose **OpenAPI** (not MCP — mcpo translates MCP into OpenAPI).
 4. URL — use the one matching the pattern you brought up:
-   - Pattern A (existing Open WebUI): `http://host.docker.internal:3001/mcp`
-   - Pattern B (full stack):           `http://airtable-mcp:3000/mcp`
-5. Auth: **None** (network-isolated).
+   - Pattern A (existing Open WebUI): `http://host.docker.internal:3001`
+   - Pattern B (full stack):           `http://airtable-mcp:8000`
+5. Auth: **Bearer**, token = your `MCPO_API_KEY` from `.env`.
 6. **Function Name Filter List** — start read-only. Paste:
    ```
    list_bases, list_tables, describe_table, list_records, get_record, search_records
@@ -87,6 +94,10 @@ Either way: the MCP server has no built-in auth, so we keep it on
    When you're ready for writes, edit and add: `create_record, update_records,
    delete_records`.
 7. Save.
+
+You can sanity-check the server itself by opening
+`http://localhost:3001/docs` in a browser (with bearer auth) — mcpo
+auto-generates Swagger UI for every tool.
 
 ## 5. Create the Airtable Analyst model preset
 
