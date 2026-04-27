@@ -1,0 +1,12 @@
+services:
+  airtable-mcp:
+    build:
+      context: ./docker/airtable-mcp
+    container_name: airtable-mcp
+    environment:
+      - AIRTABLE_API_KEY=${AIRTABLE_API_KEY}
+    restart: unless-stopped
+
+  open-webui:
+    depends_on:
+      - airtable-mcp
