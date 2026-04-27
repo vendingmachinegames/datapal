@@ -43,27 +43,41 @@ AIRTABLE_API_KEY=pat123.abc123replace_with_your_personal_access_token
 
 (`.env` is gitignored — do not commit it.)
 
-## 3. Bring up the stack
+## 3. Bring up the sidecar
 
-The Airtable sidecar ships as a compose overlay. Combine it with the base
-compose file:
+Two patterns depending on whether you already have Open WebUI running.
+
+### A. Attach to an existing Open WebUI on this host
+
+```bash
+docker compose -f docker-compose.airtable.yaml up -d --build
+```
+
+The container publishes on `127.0.0.1:3001` (host-only). From your existing
+Open WebUI container, reach it at `http://host.docker.internal:3001/mcp`
+(Open WebUI's stock compose already maps `host.docker.internal` to the
+host gateway).
+
+### B. Bring up the full stack (no Open WebUI yet)
 
 ```bash
 docker compose -f docker-compose.yaml -f docker-compose.airtable.yaml up -d --build
 ```
 
-The `airtable-mcp` container does **not** publish a host port — it's only
-reachable as `http://airtable-mcp:3000/mcp` from inside the compose network.
-This is intentional: the upstream MCP server has no built-in auth, so we keep
-it off the host.
+Open WebUI lands on `http://localhost:3000`, MCP on
+`http://airtable-mcp:3000/mcp` (internal compose-network DNS).
+
+Either way: the MCP server has no built-in auth, so we keep it on
+`127.0.0.1` (pattern A) or off the host entirely (pattern B).
 
 ## 4. Wire the MCP server in Open WebUI
 
-1. Open `http://localhost:3000` (or your `OPEN_WEBUI_PORT`) and log in as an
-   admin.
+1. Open Open WebUI and log in as an admin.
 2. Go to **Admin Settings → External Tools → Add Server**.
 3. Choose **MCP (Streamable HTTP)**.
-4. URL: `http://airtable-mcp:3000/mcp`
+4. URL — use the one matching the pattern you brought up:
+   - Pattern A (existing Open WebUI): `http://host.docker.internal:3001/mcp`
+   - Pattern B (full stack):           `http://airtable-mcp:3000/mcp`
 5. Auth: **None** (network-isolated).
 6. **Function Name Filter List** — start read-only. Paste:
    ```
