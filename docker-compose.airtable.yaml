@@ -40,7 +40,10 @@ services:
     restart: unless-stopped
 
   datapal-open-webui:
-    image: ghcr.io/open-webui/open-webui:${WEBUI_DOCKER_TAG-main}
+    build:
+      context: ../../../../open-webui-custom
+      dockerfile: Dockerfile
+    image: datapal-open-webui-custom
     container_name: datapal-open-webui
     depends_on:
       - airtable-mcp
@@ -52,6 +55,12 @@ services:
       - OPENAI_API_BASE_URL=${OPENAI_API_BASE_URL:-http://host.docker.internal:8080/v1}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-local-no-auth}
       - WEBUI_SECRET_KEY=${WEBUI_SECRET_KEY:-}
+      # Context compression settings
+      - CONTEXT_COMPRESSION_ENABLED=${CONTEXT_COMPRESSION_ENABLED-false}
+      - CONTEXT_COMPRESSION_STRATEGY=${CONTEXT_COMPRESSION_STRATEGY-summary}
+      - CONTEXT_COMPRESSION_THRESHOLD=${CONTEXT_COMPRESSION_THRESHOLD-0.75}
+      - CONTEXT_COMPRESSION_KEEP_RECENT=${CONTEXT_COMPRESSION_KEEP_RECENT-8}
+      - CONTEXT_COMPRESSION_MIN_MESSAGES=${CONTEXT_COMPRESSION_MIN_MESSAGES-12}
     extra_hosts:
       - host.docker.internal:host-gateway
     restart: unless-stopped
