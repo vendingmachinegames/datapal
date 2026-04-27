@@ -1,26 +1,32 @@
-# Airtable bridge for Open WebUI.
+# datapal stack: Open WebUI fork + Airtable bridge.
 #
-# This runs domdomegg/airtable-mcp-server in stdio mode behind mcpo
-# (open-webui/mcpo) — the canonical "MCP -> OpenAPI" proxy. Open WebUI
-# talks to mcpo over HTTP using the OpenAPI connection type, NOT MCP.
+# Single-file compose for the "datapal" experience. Does NOT touch the
+# stock Open WebUI base compose, so this can run alongside an existing
+# Open WebUI on the host (separate container name, separate volume,
+# separate port).
 #
-# Standalone (existing Open WebUI on the host):
+# Services:
+#   * datapal-open-webui   — Open WebUI on host port ${OPEN_WEBUI_PORT-3030}
+#                            with its own volume (datapal-open-webui).
+#                            Talks to a host-side OpenAI-compatible
+#                            inference server (default llama-swap on
+#                            host port 8080) — no ollama.
+#   * airtable-mcp         — domdomegg/airtable-mcp-server in stdio mode
+#                            behind open-webui/mcpo (MCP -> OpenAPI),
+#                            bearer-auth via MCPO_API_KEY.
+#
+# Required .env:
+#   AIRTABLE_API_KEY=pat...
+#   MCPO_API_KEY=...                (openssl rand -hex 32)
+#
+# Optional .env:
+#   OPEN_WEBUI_PORT=3030            (host port for datapal-open-webui)
+#   OPENAI_API_BASE_URL=http://host.docker.internal:8080/v1
+#   OPENAI_API_KEY=local-no-auth    (any non-empty string if upstream has no auth)
+#   WEBUI_SECRET_KEY=               (random; needed for stable sessions)
+#
+# Bring up:
 #   docker compose -f docker-compose.airtable.yaml up -d --build
-#   In Open WebUI: Admin Settings -> External Tools -> Add Server ->
-#     OpenAPI, URL = http://host.docker.internal:3001,
-#     Bearer = ${MCPO_API_KEY} from your .env
-#
-# Combined with this fork's full stack:
-#   docker compose -f docker-compose.yaml -f docker-compose.airtable.yaml up -d --build
-#   In Open WebUI: same except URL = http://airtable-mcp:8000.
-#
-# Required .env vars:
-#   AIRTABLE_API_KEY=pat...   (Airtable Personal Access Token)
-#   MCPO_API_KEY=...          (any random secret — mcpo's bearer token)
-#
-# The host port is bound to 127.0.0.1 only — mcpo's bearer is the only auth
-# layer in front of full Airtable PAT access, so we keep it off the public
-# network as a second line of defence.
 services:
   airtable-mcp:
     build:
@@ -32,3 +38,23 @@ services:
     ports:
       - "127.0.0.1:3001:8000"
     restart: unless-stopped
+
+  datapal-open-webui:
+    image: ghcr.io/open-webui/open-webui:${WEBUI_DOCKER_TAG-main}
+    container_name: datapal-open-webui
+    depends_on:
+      - airtable-mcp
+    volumes:
+      - datapal-open-webui:/app/backend/data
+    ports:
+      - "${OPEN_WEBUI_PORT-3030}:8080"
+    environment:
+      - OPENAI_API_BASE_URL=${OPENAI_API_BASE_URL:-http://host.docker.internal:8080/v1}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-local-no-auth}
+      - WEBUI_SECRET_KEY=${WEBUI_SECRET_KEY:-}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    restart: unless-stopped
+
+volumes:
+  datapal-open-webui: {}
